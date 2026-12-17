@@ -1,5 +1,5 @@
-//! Tests that the writer escapes every reserved character it emits, so its output stays parsable
-//! and survives a round trip unchanged.
+//! Tests that the writer's output stays parsable and survives a round trip unchanged: every
+//! reserved character it emits is escaped, and text keeps its whitespace.
 
 use usvg::{NodeKind, TreeParsing, TreeWriting, XmlOptions};
 
@@ -160,8 +160,38 @@ fn escapes_whitespace_in_text_content() {
 
     let output = tree.to_string(&XmlOptions::default());
     assert_contains(&output, "a&#9;b&#10;c&#13;d", "text whitespace");
-    // Reparsing must not fail; the whitespace itself is collapsed by the parser.
+    // Reparsing must not fail; the parser turns the whitespace itself into spaces.
     write(&output);
+}
+
+fn chunk_texts(tree: &usvg::Tree) -> Vec<String> {
+    let mut texts = Vec::new();
+    for node in tree.root.descendants() {
+        if let NodeKind::Text(ref text) = *node.borrow() {
+            texts.extend(text.chunks.iter().map(|chunk| chunk.text.clone()));
+        }
+    }
+    texts
+}
+
+/// Text the parser kept under `xml:space="preserve"` must reparse with the same spaces, across
+/// spans, rather than collapsing them or picking up the writer's indentation.
+#[test]
+fn preserves_spaces_in_text_content() {
+    let svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>
+        <text xml:space='preserve' x='0' y='50'><tspan> a     b </tspan><tspan font-weight='bold'>  c  </tspan></text>
+    </svg>";
+
+    let expected = vec![" a     b   c  ".to_string()];
+    assert_eq!(chunk_texts(&parse(svg)), expected, "parsed text");
+
+    let output = assert_round_trips(svg);
+    assert_eq!(
+        chunk_texts(&parse(&output)),
+        expected,
+        "reparsed text:\n{}",
+        output
+    );
 }
 
 #[test]
