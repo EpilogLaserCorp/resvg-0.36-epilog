@@ -1346,6 +1346,11 @@ fn write_text_chunk(
         xml.write_numbers(AId::Rotate, &text.rotate);
     }
 
+    // The parser has already resolved whitespace, so the text must reparse as written: runs of
+    // spaces kept, and no indentation inside the element.
+    xml.write_attribute("xml:space", "preserve");
+    xml.set_preserve_whitespaces(true);
+
     // Write all tspans.
     match chunk.text_flow {
         TextFlow::Linear => write_all_tspans(chunk, is_clip_path, opt, xml),
@@ -1359,6 +1364,7 @@ fn write_text_chunk(
     }
 
     xml.end_element(); // End text element.
+    xml.set_preserve_whitespaces(false);
 }
 
 fn write_path_data(path: &tiny_skia_path::Path, opt: &XmlOptions, xml: &mut XmlWriter) {
